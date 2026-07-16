@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -u
+REPO="$(git rev-parse --show-toplevel)"
+source "$REPO/.githooks/lib/loop-dispatch.sh"
+
+ROLE="$(git log -1 --format='%(trailers:key=Loop-Role,valueonly)' | tr -d '[:space:]')"
+ITER="$(git log -1 --format='%(trailers:key=Loop-Iter,valueonly)' | tr -d '[:space:]')"
+[ -z "$ITER" ] && ITER=0
+CAP="${LOOP_MAX_ITER:-10}"
+PAUSED=0; [ -f "$REPO/.loop/PAUSED" ] && PAUSED=1
+
+DECISION="$(loop_decide "$ROLE" "$ITER" "$CAP" "$PAUSED")"
+
+loop_launch() { # $1=label, $2..=program+args
+  local label="$1"; shift
+  mkdir -p "$REPO/.loop/logs"
+  if [ "${LOOP_DRY_RUN:-0}" = "1" ]; then
+    echo "LAUNCH $label: $1" >> "$REPO/.loop/logs/dryrun.log"
+    return 0
+  fi
+  # Detach: redirect the child's fds to a file so the commit returns instantly.
+  nohup "$@" > "$REPO/.loop/logs/${ITER}-${label}.log" 2>&1 &
+  disown
+}
+
+case "$DECISION" in
+  arm)
+    ARM_PROMPT="$REPO/.loop/prompts/arm.md"
+    if [ ! -s "$ARM_PROMPT" ]; then
+      echo "post-commit: $ARM_PROMPT missing or empty" >&2; exit 1
+    fi
+    OPENCODE_BIN="${OPENCODE_BIN:-$HOME/AppData/Roaming/npm/node_modules/opencode-ai/bin/opencode.exe}"
+    loop_launch arm "$OPENCODE_BIN" run "$(cat "$ARM_PROMPT")" --dir "$REPO"
+    ;;
+  brain)
+    BRAIN_PROMPT="$REPO/.loop/prompts/brain.md"
+    if [ ! -s "$BRAIN_PROMPT" ]; then
+      echo "post-commit: $BRAIN_PROMPT missing or empty" >&2; exit 1
+    fi
+    CLAUDE_BIN="${CLAUDE_BIN:-claude}"
+    loop_launch brain "$CLAUDE_BIN" -p "$(cat "$BRAIN_PROMPT")" \
+      --allowedTools "Bash(git *),Read,Edit,Write,Bash" --model "${LOOP_BRAIN_MODEL:-sonnet}"
+    ;;
+  stop)
+    mkdir -p "$REPO/.loop"
+    date > "$REPO/.loop/STOPPED"
+    ;;
+  none)
+    :
+    ;;
+esac
+exit 0

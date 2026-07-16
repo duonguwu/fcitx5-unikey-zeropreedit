@@ -1,0 +1,6 @@
+# Runtime loop state — not versioned. Prompts + preflight live outside this ignore.
+logs/
+report.json
+PAUSED
+STOPPED
+SUMMARY.md
