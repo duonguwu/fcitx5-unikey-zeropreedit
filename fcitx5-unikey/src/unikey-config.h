@@ -35,6 +35,11 @@ FCITX_CONFIG_ENUM_NAME_WITH_I18N(UkInputMethod, N_("Telex"), N_("VNI"),
                                  N_("UserIM"), N_("Simple Telex"),
                                  N_("Simple Telex2"));
 
+enum class UkCommitMode { Preedit, SendKey };
+
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(UkCommitMode, N_("Preedit (underline)"),
+                                 N_("SendKey (zero-preedit)"));
+
 FCITX_CONFIGURATION(
     UnikeyConfig,
     OptionWithAnnotation<UkInputMethod, UkInputMethodI18NAnnotation> im{
@@ -60,6 +65,13 @@ FCITX_CONFIGURATION(
         _("Allow to modify surrounding text (experimental)"), false};
     Option<bool> displayUnderline{this, "DisplayUnderline",
                                   _("Underline the preedit text"), true};
+    OptionWithAnnotation<UkCommitMode, UkCommitModeI18NAnnotation> commitMode{
+        this, "CommitMode",
+        _("Commit mode (SendKey shows text with no preedit, for terminals)"),
+        UkCommitMode::Preedit};
+    Option<int> commitDelay{
+        this, "CommitDelay",
+        _("Delay in ms between backspaces and commit in SendKey mode"), 0};
 #ifdef ENABLE_QT
     ExternalOption macroEditor{this, "MacroEditor", _("Macro Editor"),
                                "fcitx://config/addon/unikey/macro"};
