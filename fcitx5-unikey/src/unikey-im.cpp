@@ -5,6 +5,7 @@
  *
  */
 
+#include "editcompute.h"
 #include "unikey-im.h"
 #include "usrkeymap.h"
 #include "vnconv.h"
@@ -18,6 +19,7 @@
 #include <fcitx/statusarea.h>
 #include <fcitx/userinterfacemanager.h>
 #include <fcntl.h>
+#include <unistd.h>
 
 namespace fcitx {
 
@@ -131,6 +133,7 @@ public:
     void commit();
     void syncState(KeySym sym = FcitxKey_None);
     void updatePreedit();
+    void flushSendKey();
 
     void eraseChars(int num_chars) {
         int i, k;
@@ -152,6 +155,7 @@ public:
     void reset() {
         uic_.resetBuf();
         preeditStr_.clear();
+        committed_.clear();
         updatePreedit();
         lastShiftPressed_ = FcitxKey_None;
     }
@@ -314,6 +318,7 @@ private:
     InputContext *ic_;
     bool lastKeyWithShift_ = false;
     std::string preeditStr_;
+    std::string committed_; // text already sent to the app in SendKey mode
     bool autoCommit_ = false;
     KeySym lastShiftPressed_ = FcitxKey_None;
 };
@@ -688,6 +693,13 @@ void UnikeyState::handleIgnoredKey() {
 }
 
 void UnikeyState::commit() {
+    if (*engine_->config().commitMode == UkCommitMode::SendKey) {
+        // Text is already in the app; just flush any pending tail (e.g. a
+        // word-break character appended to preeditStr_) then reset.
+        flushSendKey();
+        reset();
+        return;
+    }
     if (!preeditStr_.empty()) {
         ic_->commitString(preeditStr_);
     }
@@ -723,7 +735,33 @@ void UnikeyState::syncState(KeySym sym) {
     // end process result of ukengine
 }
 
+void UnikeyState::flushSendKey() {
+    // Reconcile what the app currently shows (committed_) with the new word
+    // (preeditStr_) by sending backspaces then committing the changed tail.
+    EditOp op = computeEdit(committed_, preeditStr_);
+    for (int i = 0; i < op.nBackspace; i++) {
+        ic_->forwardKey(Key(FcitxKey_BackSpace), false);
+        ic_->forwardKey(Key(FcitxKey_BackSpace), true);
+    }
+    if (*engine_->config().commitDelay > 0 && op.nBackspace > 0) {
+        usleep(*engine_->config().commitDelay * 1000);
+    }
+    if (!op.commitTail.empty()) {
+        ic_->commitString(op.commitTail);
+    }
+    committed_ = preeditStr_;
+}
+
 void UnikeyState::updatePreedit() {
+    if (*engine_->config().commitMode == UkCommitMode::SendKey) {
+        flushSendKey();
+        auto &inputPanel = ic_->inputPanel();
+        inputPanel.reset();
+        ic_->updatePreedit();
+        ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+        return;
+    }
+
     auto &inputPanel = ic_->inputPanel();
 
     inputPanel.reset();

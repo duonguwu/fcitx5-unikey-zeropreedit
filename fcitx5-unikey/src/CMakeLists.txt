@@ -1,6 +1,7 @@
 
 set( fcitx_unikey_sources
     unikey-im.cpp
+    editcompute.cpp
     )
 
 add_library(unikey MODULE ${fcitx_unikey_sources})
