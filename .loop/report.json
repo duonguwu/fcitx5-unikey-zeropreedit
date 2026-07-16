@@ -1,0 +1,1 @@
+{"iter": 1, "all_passed": true, "tests": [{"name": "editcompute", "passed": true, "output": "all editcompute tests passed"}], "test_command": "g++ -std=c++17 fcitx5-unikey/src/editcompute.cpp fcitx5-unikey/src/editcompute_test.cpp -o /tmp/ectest && /tmp/ectest"}
