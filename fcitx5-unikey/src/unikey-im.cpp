@@ -18,6 +18,8 @@
 #include <fcitx/menu.h>
 #include <fcitx/statusarea.h>
 #include <fcitx/userinterfacemanager.h>
+#include <algorithm>
+#include <cctype>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -134,6 +136,7 @@ public:
     void syncState(KeySym sym = FcitxKey_None);
     void updatePreedit();
     void flushSendKey();
+    bool useSendKey() const;
 
     void eraseChars(int num_chars) {
         int i, k;
@@ -692,8 +695,25 @@ void UnikeyState::handleIgnoredKey() {
     commit();
 }
 
+bool UnikeyState::useSendKey() const {
+    std::string program = ic_->program();
+
+    std::transform(program.begin(), program.end(), program.begin(),
+                   [](unsigned char c) {
+                       return static_cast<char>(std::tolower(c));
+                   });
+
+    const bool isWarp = program.find("warp") != std::string::npos;
+
+    FCITX_UNIKEY_DEBUG()
+        << "Program: \"" << program
+        << "\", commit mode: " << (isWarp ? "SendKey" : "Preedit");
+
+    return isWarp;
+}
+
 void UnikeyState::commit() {
-    if (*engine_->config().commitMode == UkCommitMode::SendKey) {
+    if (useSendKey()) {
         // Text is already in the app; just flush any pending tail (e.g. a
         // word-break character appended to preeditStr_) then reset.
         flushSendKey();
@@ -753,7 +773,7 @@ void UnikeyState::flushSendKey() {
 }
 
 void UnikeyState::updatePreedit() {
-    if (*engine_->config().commitMode == UkCommitMode::SendKey) {
+    if (useSendKey()) {
         flushSendKey();
         auto &inputPanel = ic_->inputPanel();
         inputPanel.reset();
